@@ -70,6 +70,14 @@ every note it plays: the singers rehearse against it. Notes a hand strikes
 together are one chord; a staff that moves in two rhythms at once - a held
 chord under a moving line - gets a second line with the same name and clef.
 
+Write the dynamics and hairpins too, as the notation describes: the singers
+rehearse to recordings that get louder and softer with the score. A mark
+printed once for the whole choir - between the staves, or above a closed
+score - goes into every voice it applies to. The piano gets its own. A
+hairpin that runs off the end of a system goes on in the next one: the short
+piece at the start of the next system is its continuation, not a new
+hairpin. Close it where that piece ends.
+
 A program has found the noteheads already. For each system and staff it
 lists them bar by bar, each head as it reads under a treble and under a
 bass clef (`B4/D3`; take the one the staff's clef says, an octave lower for
@@ -86,7 +94,8 @@ Each system is also there magnified, in pieces from left to right:
 Open a piece where the system leaves you unsure - an accidental, a dot, a
 tie, a rest, a ledger line - and only there.
 
-Check that every voice fills every bar before you answer. Reply with the
+Check that every voice fills every bar and that every hairpin closes before
+you answer. Reply with the
 notation only, in one ``` block.
 """
 
@@ -422,6 +431,21 @@ def _notation(text: str) -> str:
     return inside.split("\n", 1)[1] if "\n" in inside else inside
 
 
+def _notes_only(text: str, error: transcript.TranscriptError) -> str:
+    """The notation without its dynamics, if that is all that is wrong.
+
+    The singers need the notes; the dynamics are a bonus. A reading whose
+    only fault left is a hairpin or a mark should not cost the whole file.
+    """
+    plain = transcript.without_dynamics(text)
+    try:
+        transcript.parse(plain)
+    except transcript.TranscriptError:
+        raise ReadingFailed(str(error)) from error
+    log.warning("dynamics left out, still wrong after the corrections:\n%s", error)
+    return plain
+
+
 def magnified(image: Image.Image) -> list[Image.Image]:
     """The system in overlapping pieces, each enlarged as far as is worth it.
 
@@ -583,7 +607,7 @@ def read(
         except transcript.TranscriptError as error:
             log.info("reading %d of %d did not add up:\n%s", attempt, total, error)
             if attempt == total:
-                raise ReadingFailed(str(error)) from error
+                return _notes_only(text, error), usage
             prompt = CORRECTION.format(problems=str(error))
             continue
         log.info(

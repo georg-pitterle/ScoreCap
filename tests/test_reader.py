@@ -397,3 +397,17 @@ def test_the_same_captures_are_read_in_the_same_folder_and_changed_ones_not(
 
     assert reader.work_folder(tmp_path, first) == reader.work_folder(tmp_path, again)
     assert reader.work_folder(tmp_path, first) != reader.work_folder(tmp_path, changed)
+
+
+UNCLOSED = GOOD.replace("S: C5:q", "S: p:<C5:q")
+
+
+def test_dynamics_still_wrong_after_the_last_correction_cost_only_the_dynamics(
+    systems, tmp_path, installed
+):
+    """The notes are what the singers need; the dynamics are a bonus."""
+    run = replying(*[UNCLOSED] * 4)
+
+    text, _ = reader.read(systems, "", ClaudeCode(run), tmp_path)
+
+    assert "S: C5:q D5:q E5:q" in text

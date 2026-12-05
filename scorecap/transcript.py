@@ -18,6 +18,11 @@ ALTERS = {"": 0, "n": 0, "#": 1, "##": 2, "b": -1, "bb": -2}
 VALUES = {"w": Fraction(4), "h": Fraction(2), "q": Fraction(1),
           "e": Fraction(1, 2), "s": Fraction(1, 4)}
 TYPES = {"w": "whole", "h": "half", "q": "quarter", "e": "eighth", "s": "16th"}
+# Each mark with the level a player keeps from it on. An accent gets none:
+# a lasting level would leave everything after a sfz loud.
+DYNAMICS = {"ppp": 18, "pp": 36, "p": 54, "mp": 71, "mf": 89, "f": 106,
+            "ff": 124, "fff": 142, "sfz": None, "fp": None}
+HAIRPINS = {"<": "crescendo", ">": "diminuendo"}
 CLEFS = {"G": ("G", 2, 0), "G8": ("G", 2, -1), "F": ("F", 4, 0)}
 VOICE_PROGRAM = 53  # General MIDI "Voice Oohs": a sung line, not a piano
 PIANO_PROGRAM = 1   # General MIDI "Acoustic Grand Piano", for every instrument
@@ -33,14 +38,14 @@ instrument P: Piano, G
 instrument L: Piano, F
 
 bar 3/4 pickup
-S: C5:q
-T: C4:q
-B: A3:q
-P: F4+A4+C5:q
+S: p:C5:q
+T: p:C4:q
+B: p:A3:q
+P: mp:F4+A4+C5:q
 L: F2:q
 
 bar
-S: D5:q C5:q A4:q~
+S: <D5:q C5:q! A4:q~
 T: D4:q C4:h
 B: G3+Bb3:h.
 P: Bb4+D5:q A4+C5:q F4+A4:q
@@ -67,6 +72,17 @@ L: G2:e D3:e G3:h
 - `~` at the end ties the note to the next one of the same pitch.
 - `x:` before the pitch marks a spoken or shouted note: `x:C4:q`.
 - `r:q` is a rest, `R` alone a rest for the whole bar.
+- A dynamic mark goes before the note it stands under and holds from there:
+  `p:C5:q`. Marks are ppp pp p mp mf f ff fff sfz fp. A mark printed in a rest before
+  the entry may stand on the rest: `p:r:q`, `p:R`.
+- `<` before a note opens a crescendo hairpin there, `>` a diminuendo; `!`
+  after the note it ends on closes it: `<D5:q C5:q!`. A hairpin may run over
+  bar lines. Write "cresc." and "dim." in words as hairpins too, ending where
+  the next mark or the dashes end.
+- A hairpin that begins or ends inside a held note covers the whole note:
+  put `<` or `>` on that note, or close with `!` after it. Do not split a
+  note to place a hairpin.
+- On one note the marks go in this order: `f:<x:C4:q~!`.
 - `%` starts a comment line.
 """
 
@@ -114,7 +130,11 @@ class Pitch:
 
 @dataclass(frozen=True)
 class Event:
-    """A note, a chord or a rest. No pitches is a rest; no value fills the bar."""
+    """A note, a chord or a rest. No pitches is a rest; no value fills the bar.
+
+    `dynamic` is the mark that holds from here on, `opens` the hairpin that
+    begins here, `closes` whether one ends with this event.
+    """
 
     pitches: tuple[Pitch, ...] = ()
     value: str = ""
@@ -122,8 +142,15 @@ class Event:
     triplet: bool = False
     tied: bool = False
     spoken: bool = False
+    dynamic: str = ""
+    opens: str = ""
+    closes: bool = False
 
     def __post_init__(self) -> None:
+        if self.dynamic and self.dynamic not in DYNAMICS:
+            raise ValueError(f"no such dynamic: {self.dynamic}")
+        if self.opens and self.opens not in HAIRPINS:
+            raise ValueError(f"no such hairpin: {self.opens}")
         if self.value and self.value not in VALUES:
             raise ValueError(f"no such note value: {self.value}")
         if not self.value and (self.pitches or self.dots or self.triplet):
@@ -211,11 +238,46 @@ class Score:
 # --- reading ------------------------------------------------------------------
 
 
-def _event(token: str) -> Event:
-    if token == "R":
-        return Event()
+def _peel(token: str) -> tuple[str, str, str, bool, bool]:
+    """The note itself, then its dynamic, opened hairpin, tie and close."""
+    closes = token.endswith("!")
+    token = token.removesuffix("!")
     tied = token.endswith("~")
     token = token.rstrip("~")
+    dynamic = ""
+    mark, sep, rest = token.partition(":")
+    # The whole segment decides, so "fp:" is never read as "f:"; "x" and
+    # "r" are the spoken note and the rest, not dynamics.
+    if sep and mark.isalpha() and mark.islower() and mark not in ("x", "r"):
+        dynamic, token = mark, rest
+    opens = token[:1] if token[:1] in HAIRPINS else ""
+    return token[len(opens):], dynamic, opens, tied, closes
+
+
+def without_dynamics(text: str) -> str:
+    """The same notation with every dynamic mark and hairpin taken out."""
+    lines, in_bars = [], False
+    for line in text.splitlines():
+        stripped = line.strip()
+        in_bars = in_bars or stripped == "bar" or stripped.startswith("bar ")
+        key, sep, music = line.partition(":")
+        if in_bars and sep and not stripped.startswith(("bar", "%", "```")):
+            notes = []
+            for token in music.split():
+                note, _, _, tied, _ = _peel(token)
+                notes.append(note + ("~" if tied else ""))
+            line = f"{key}: {' '.join(notes)}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _event(token: str) -> Event:
+    token, dynamic, opens, tied, closes = _peel(token)
+    if dynamic and dynamic not in DYNAMICS:
+        raise ValueError(f"no such dynamic: {dynamic}")
+    marks = {"dynamic": dynamic, "opens": opens, "closes": closes}
+    if token == "R":
+        return Event(**marks)
     spoken = token.startswith("x:")
     if spoken:
         token = token[2:]
@@ -226,7 +288,7 @@ def _event(token: str) -> Event:
     letter, dots, triplet = match.groups()
     pitches = () if head == "r" else tuple(Pitch.parse(p) for p in head.split("+"))
     pitches = tuple(sorted(set(pitches), key=lambda p: -p.midi))
-    return Event(pitches, letter, len(dots), bool(triplet), tied, spoken)
+    return Event(pitches, letter, len(dots), bool(triplet), tied, spoken, **marks)
 
 
 def _beats(length: Fraction) -> str:
@@ -291,6 +353,7 @@ def parse(text: str) -> Score:
     first = 0 if raw[0][1] else 1
     names = {voice.key: voice for voice in voices}
     bars: list[Bar] = []
+    unread: set[int] = set()  # voices with a line that could not be read
     time: tuple[int, int] | None = None
     for index, (signature, pickup, lines) in enumerate(raw):
         number = first + index
@@ -303,22 +366,27 @@ def parse(text: str) -> Score:
         for key in lines.keys() - names.keys():
             problems.append(f"bar {number}: no voice called {key}")
         music = []
-        for voice in voices:
+        for at, voice in enumerate(voices):
             if voice.key not in lines:
                 problems.append(f"bar {number}, {voice.name}: missing")
                 music.append(())
+                unread.add(at)
                 continue
             try:
                 music.append(tuple(_event(t) for t in lines[voice.key].split()))
             except ValueError as error:
                 problems.append(f"bar {number}, {voice.name}: {error}")
                 music.append(())
+                unread.add(at)
         try:
             bars.append(Bar(number, time, tuple(music), pickup))
         except ValueError as error:
             problems.append(f"bar {number}: {error}")
             continue
         problems += _length_problems(bars[-1], voices)
+    # A line that could not be read lost its hairpin marks with it; checking
+    # them would send the reader after a hairpin that is not wrong.
+    problems += _hairpin_problems(bars, voices, skip=unread)
     try:
         score = Score(
             fields.get("title", ""),
@@ -332,6 +400,42 @@ def parse(text: str) -> Score:
     if problems:
         raise TranscriptError(problems)
     return score
+
+
+def _hairpin_problems(
+    bars: Sequence[Bar], voices: Sequence[Voice], skip: set[int]
+) -> list[str]:
+    """Every hairpin that does not open and close in turn, voice by voice.
+
+    A hairpin left open would swell to the end of the piece; one closed
+    twice means a beginning was missed.
+    """
+    problems = []
+    for index, voice in enumerate(voices):
+        if index in skip:
+            continue
+        began: int | None = None
+        for bar in bars:
+            for event in bar.music[index]:
+                if event.opens and began is not None:
+                    problems.append(
+                        f"bar {bar.number}, {voice.name}: a hairpin opens while "
+                        f"the one from bar {began} is still open"
+                    )
+                elif event.opens:
+                    began = bar.number
+                if event.closes and began is None:
+                    problems.append(
+                        f"bar {bar.number}, {voice.name}: a hairpin closes "
+                        "that never opened"
+                    )
+                elif event.closes:
+                    began = None
+        if began is not None:
+            problems.append(
+                f"{voice.name}: the hairpin from bar {began} is never closed"
+            )
+    return problems
 
 
 def _length_problems(bar: Bar, voices: Sequence[Voice]) -> list[str]:
@@ -491,6 +595,29 @@ def _note(measure, event: Event, pitch: Pitch | None, chord: bool, ticks: int,
             _sub(notations, "tied", type="start")
 
 
+def _direction(measure, voice: int, staff: int | None, kind: str, value: str):
+    """A dynamic mark or a hairpin end, where the line's next note is.
+
+    Voice and staff go with it, so a right-hand crescendo does not land on
+    the left hand. A stop written after its last note ends the hairpin with
+    that note sounded, not before it.
+    """
+    direction = _sub(measure, "direction", placement="below")
+    kind_of = _sub(direction, "direction-type")
+    if kind == "dynamics":
+        _sub(_sub(kind_of, "dynamics"), value)
+    else:
+        # Numbered by line: two hands swelling at once would otherwise share
+        # number 1, and a player pairs each stop with the wrong start.
+        _sub(kind_of, "wedge", type=value, number=str(voice))
+    _sub(direction, "voice", voice)
+    if staff is not None:
+        _sub(direction, "staff", staff)
+    level = DYNAMICS.get(value) if kind == "dynamics" else None
+    if level is not None:
+        _sub(direction, "sound", dynamics=str(level))
+
+
 def _part(root, score: Score, index: int, part: _Part) -> None:
     element = _sub(root, "part", id=f"P{index + 1}")
     divisions = _divisions(score)
@@ -523,18 +650,24 @@ def _part(root, score: Score, index: int, part: _Part) -> None:
                 _sub(_sub(measure, "backup"), "duration",
                      int(bar.sung(previous) * divisions))
             flat = flats[line]
+            placed = (order + 1, staff if several else None)
             for event in bar.music[line]:
                 position = positions[line]
                 before = flat[position - 1] if position else None
                 after = flat[position + 1] if position + 1 < len(flat) else None
                 ticks = int(event.duration(bar.length) * divisions)
+                if event.dynamic:
+                    _direction(measure, *placed, "dynamics", event.dynamic)
+                if event.opens:
+                    _direction(measure, *placed, "wedge", HAIRPINS[event.opens])
                 for chord, pitch in enumerate(event.pitches or (None,)):
                     ties = (
                         bool(before and before.tied and pitch in before.pitches),
                         bool(event.tied and after and pitch in after.pitches),
                     )
-                    _note(measure, event, pitch, chord > 0, ticks, ties,
-                          order + 1, staff if several else None)
+                    _note(measure, event, pitch, chord > 0, ticks, ties, *placed)
+                if event.closes:
+                    _direction(measure, *placed, "wedge", "stop")
                 positions[line] += 1
 
 
@@ -542,7 +675,8 @@ def to_musicxml(score: Score) -> ElementTree.Element:
     """The score as MusicXML, one part per voice and one per instrument.
 
     A tie is written only where the next note carries the same pitch on: a
-    bow into a different note is a slur, and a slur does not sound.
+    bow into a different note is a slur, and a slur does not sound. Dynamics
+    and hairpins are written so that a player both shows and follows them.
     """
     root = ElementTree.Element("score-partwise", version="4.0")
     if score.title:

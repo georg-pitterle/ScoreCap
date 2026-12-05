@@ -134,7 +134,7 @@ fünfzehn Sekunden je Seite —; die Statuszeile zählt die Seiten mit, und das
 Fenster bleibt bedienbar. Mehrere Stücke in einem Heft werden eine
 durchlaufende Partitur.
 
-**In der Datei steht nur, was klingt.** Tonhöhen, Notenwerte, Pausen,
+**Mit Audiveris steht in der Datei nur, was klingt.** Tonhöhen, Notenwerte, Pausen,
 Haltebögen, Triolen, Wiederholungen und Tempo — und sonst nichts. Liedtext,
 Akkordsymbole, Dynamik, Artikulation, Halsrichtungen und Seitenumbrüche bleiben
 draußen: sie tragen zum Klang nichts bei, und die Erkennung hat sie am
@@ -162,6 +162,13 @@ Zeile — *Bass 1*, *Bass 2*, *Bass 3* —, so wie die Sänger sie singen. Eine
 Klavierbegleitung kommt mit, wie sie dasteht: als eigener Part auf zwei
 Systemen, mit allen Akkorden. Das ist der Weg für Übe-Dateien: in MuseScore
 öffnen, eine Stimme laut, als MP3 exportieren — mit Klavier oder ohne.
+
+Claude liest auch die Dynamik mit: Zeichen von *ppp* bis *fff*, *sfz* und *fp*
+sowie Crescendo- und Diminuendo-Gabeln. *cresc.* und *dim.* in Worten werden
+dabei zu Gabeln. Die Datei zeigt sie in den Noten, und die MP3 aus MuseScore
+wird mit ihnen lauter und leiser. Ein Zeichen, das im Chorsatz einmal für alle
+dasteht, bekommt jede Stimme, und eine geteilte Stimme behält es in jeder
+ihrer Zeilen.
 
 Dafür muss [Claude Code](https://claude.com/claude-code) installiert und einmal
 angemeldet sein (`claude` im Terminal starten). Ein Claude-Abo genügt, ein

@@ -100,3 +100,37 @@ P: C3+E3+G3:w
     assert split_up == {
         "Bass 1": ["G3"], "Bass 2": ["C3"], "Piano": ["G3+E3+C3"]
     }
+
+
+DIVIDED = """\
+voice B: Bass, F
+bar 4/4
+B: p:<C3+E3:h r:q G2:q!
+bar
+B: f:C3+G3:w
+"""
+
+
+def marks(text: str) -> dict[str, list[tuple[str, str, bool]]]:
+    score = split(parse(text))
+    return {
+        voice.name: [
+            (event.dynamic, event.opens, event.closes)
+            for bar in score.bars
+            for event in bar.music[index]
+        ]
+        for index, voice in enumerate(score.voices)
+    }
+
+
+def test_both_lines_of_a_divided_voice_get_its_dynamics():
+    split_up = marks(DIVIDED)
+
+    assert list(split_up) == ["Bass 1", "Bass 2"]
+    for sung in split_up.values():
+        assert [m[0] for m in sung] == ["p", "", "", "f"]
+
+
+def test_a_hairpin_closes_in_every_line_even_where_one_rests():
+    for sung in marks(DIVIDED).values():
+        assert sum(1 for m in sung if m[1]) == sum(1 for m in sung if m[2]) == 1
