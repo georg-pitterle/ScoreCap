@@ -26,9 +26,11 @@ from .omr import Cancelled
 log = logging.getLogger(__name__)
 
 DOWNLOAD_URL = "https://claude.com/claude-code"
-MODEL = "opus"
+# Sonnet read both reference scores as accurately as Opus, at half the cost
+# to the plan; Opus with less effort was no cheaper and failed on a scan.
+MODEL = "sonnet"
 CORRECTIONS = 3         # rounds in which a reader may mend its own notation
-TIMEOUT_S = 1800        # a long score takes Opus many minutes to read
+TIMEOUT_S = 1800        # a long score takes many minutes to read
 WATCH_S = 0.5           # how often a running reader is checked on
 # Claude sees an image whole up to this long edge and scales a larger one
 # down - a wide system loses its accidentals and dots to that.
