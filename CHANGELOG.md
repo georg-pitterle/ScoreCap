@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0](https://github.com/georg-pitterle/ScoreCap/compare/v0.11.0...v0.12.0) (2026-12-05)
+
+
+### Features
+
+* read dynamics and hairpins with Claude so practice files swell and fade ([3966202](https://github.com/georg-pitterle/ScoreCap/commit/396620238d82f2f6cec17953772896034ad783e8))
+* read scores with Claude at half the cost to the plan ([0eadd6f](https://github.com/georg-pitterle/ScoreCap/commit/0eadd6f54c12b11ee47d0bffb51e135232e66962))
+
 ## [0.11.0](https://github.com/georg-pitterle/ScoreCap/compare/v0.10.1...v0.11.0) (2026-10-30)
 
 
