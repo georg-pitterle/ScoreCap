@@ -243,9 +243,11 @@ class ClaudeExport(Transcription):
         signals: MusicXmlSignals,
         backend: reader.Backend | None = None,
         resume: bool = False,
+        musescore: Path | None = None,
     ) -> None:
         super().__init__(signals)
         self._resume = resume
+        self._musescore = musescore
         self._systems = list(systems)
         self._target = target
         self._work_dir = work_dir
@@ -261,6 +263,7 @@ class ClaudeExport(Transcription):
                 progress=lambda reached: emit(self.signals.reading, reached),
                 cancelled=self._cancelled.is_set,
                 resume=self._resume,
+                musescore=self._musescore,
             )
         except (
             reader.ClaudeMissing,

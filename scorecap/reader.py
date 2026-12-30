@@ -20,6 +20,7 @@ from xml.etree import ElementTree
 
 from PIL import Image
 
+from . import musescore as musescore_files
 from . import noteheads, transcript, voices
 from .omr import Cancelled
 
@@ -77,6 +78,11 @@ score - goes into every voice it applies to. The piano gets its own. A
 hairpin that runs off the end of a system goes on in the next one: the short
 piece at the start of the next system is its continuation, not a new
 hairpin. Close it where that piece ends.
+
+Write the tempo changes, fermatas, repeats, endings and jumps too, as the
+notation describes: the recordings slow down, hold and jump where the
+score does. A tempo mark goes into the first voice only. A repeat that the
+score prints for some voices only is not written as a repeat.
 
 A program has found the noteheads already. For each system and staff it
 lists them bar by bar, each head as it reads under a treble and under a
@@ -432,18 +438,25 @@ def _notation(text: str) -> str:
 
 
 def _notes_only(text: str, error: transcript.TranscriptError) -> str:
-    """The notation without its dynamics, if that is all that is wrong.
+    """The notation with only as many marks left out as it takes to add up.
 
-    The singers need the notes; the dynamics are a bonus. A reading whose
-    only fault left is a hairpin or a mark should not cost the whole file.
+    The singers need the notes; tempo, jumps and dynamics are a bonus. A
+    reading whose only fault left is a mark should not cost the whole file,
+    and a wrong jump should not cost the dynamics as well.
     """
-    plain = transcript.without_dynamics(text)
-    try:
-        transcript.parse(plain)
-    except transcript.TranscriptError:
-        raise ReadingFailed(str(error)) from error
-    log.warning("dynamics left out, still wrong after the corrections:\n%s", error)
-    return plain
+    steady = transcript.without_flow(text)
+    for plain, lost in (
+        (steady, "tempo marks, fermatas and jumps"),
+        (transcript.without_dynamics(steady), "those and the dynamics"),
+    ):
+        try:
+            transcript.parse(plain)
+        except transcript.TranscriptError:
+            continue
+        log.warning("%s left out, still wrong after the corrections:\n%s",
+                    lost, error)
+        return plain
+    raise ReadingFailed(str(error)) from error
 
 
 def magnified(image: Image.Image) -> list[Image.Image]:
@@ -629,11 +642,15 @@ def transcribe(
     progress: Callable[[Progress], None] | None = None,
     cancelled: Callable[[], bool] = lambda: False,
     resume: bool = False,
+    musescore: Path | None = None,
+    convert: Callable[[Path, Path, Path], list[str]] | None = None,
 ) -> tuple[Path, Usage]:
     """The file written, and what reading it used.
 
     Every sung voice gets a line of its own; the instruments keep their
-    chords, as they are played.
+    chords, as they are played. A `.mscz` target is converted by the
+    `musescore` program; where that fails, the reading is saved as MusicXML
+    beside it instead - minutes of reading are never lost to a converter.
 
     Written through a partial file that only replaces the old one at the
     end, so a reading that breaks off leaves the previous export intact.
@@ -655,11 +672,36 @@ def transcribe(
         score = voices.split(transcript.parse(text))
     except ValueError as error:  # a voice divided past belief: a misreading
         raise ReadingFailed(str(error)) from error
+    written = transcript.to_musicxml(score)
+    if target.suffix.lower() == ".mscz":
+        target = _converted(
+            written, target, work_dir, musescore, convert or musescore_files.convert
+        )
+    else:
+        _write_musicxml(written, target)
+    shutil.rmtree(work_dir, ignore_errors=True)  # nothing left to take up
+    return target, usage
+
+
+def _write_musicxml(written: ElementTree.Element, target: Path) -> None:
     partial = target.with_name(target.name + ".part")
-    ElementTree.ElementTree(transcript.to_musicxml(score)).write(
+    ElementTree.ElementTree(written).write(
         partial, encoding="utf-8", xml_declaration=True
     )
     os.replace(partial, target)  # atomic on the same volume
-    shutil.rmtree(work_dir, ignore_errors=True)  # nothing left to take up
-    return target, usage
+
+
+def _converted(written, target: Path, work_dir: Path, program, convert) -> Path:
+    """The MuseScore score written, or the MusicXML beside it if that failed."""
+    if program is not None:
+        source = work_dir / "score.musicxml"
+        _write_musicxml(written, source)
+        try:
+            convert(source, target, program)
+            return target
+        except musescore_files.ConversionFailed as error:
+            log.warning("MuseScore could not convert the reading: %s", error)
+    fallback = target.with_suffix(".musicxml")
+    _write_musicxml(written, fallback)
+    return fallback
 

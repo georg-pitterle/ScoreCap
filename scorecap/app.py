@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import icons, omr, pdf, reader
+from . import icons, musescore, omr, pdf, reader
 from .capture import SelectionOverlay, grab
 from .cropdialog import MODES as EDIT_MODES
 from .cropdialog import CropDialog
@@ -170,6 +170,8 @@ class MainWindow(QMainWindow):
         self._musicxml_task: MusicXmlExport | ClaudeExport | None = None
         # What Claude's reading has used so far; None while Audiveris reads.
         self._claude_usage: reader.Usage | None = None
+        self._claude_target = Path()
+        self._musescore_missing = False
         self._claude_reached: reader.Progress | None = None
         self._capturing = False
         self._series_taken = 0
@@ -1495,6 +1497,8 @@ class MainWindow(QMainWindow):
             if choice is None:
                 return
             resume = choice
+        program = musescore.find_musescore()
+        self._claude_target, self._musescore_missing = path, program is None
         signals = MusicXmlSignals(self)
         signals.reading.connect(self._on_claude_progress)
         signals.done.connect(self._on_musicxml_done)
@@ -1506,6 +1510,7 @@ class MainWindow(QMainWindow):
                 signals,
                 backend=backend,
                 resume=resume,
+                musescore=program,
             )
         )
         self._claude_usage = reader.Usage()
@@ -1632,11 +1637,19 @@ class MainWindow(QMainWindow):
         folder = self._last_folder("musicxml") or (
             str(self._project_path.parent) if self._project_path else ""
         )
+        # Only MuseScore makes jumps and gradual tempo changes play; where it
+        # is installed, its score is what the user wants to open next.
+        program = musescore.find_musescore() if reader_name == "claude" else None
+        if program is not None:
+            title, suffix = self.tr("Save the score"), ".mscz"
+            filters = ";;".join(
+                (self.tr("MuseScore (*.mscz)"), self.tr("MusicXML (*.musicxml)"))
+            )
+        else:
+            title, suffix = self.tr("Save as MusicXML"), ".musicxml"
+            filters = self.tr("MusicXML (*.musicxml)")
         name, _ = QFileDialog.getSaveFileName(
-            self,
-            self.tr("Save as MusicXML"),
-            str(Path(folder) / f"{stem}.musicxml"),
-            self.tr("MusicXML (*.musicxml)"),
+            self, title, str(Path(folder) / f"{stem}{suffix}"), filters
         )
         if name:
             self._remember_folder("musicxml", Path(name))
@@ -1729,10 +1742,25 @@ class MainWindow(QMainWindow):
             return
         text = self.tr("Transcribed: {name}").format(name=outcome.name)
         if usage is not None:
+            text = self._conversion_note(text, outcome)
+        if usage is not None:
             text = f"{text} · {self.usage_text(usage)}"
         if reached is not None:
             text = f"{text} · {self.zoom_text(reached)}"
         self._keep_result(text, outcome)
+
+    def _conversion_note(self, text: str, written: Path) -> str:
+        """The status after a reading, saying what MuseScore did or did not do."""
+        if written.suffix != self._claude_target.suffix:
+            return self.tr(
+                "MuseScore could not convert it - saved as MusicXML: {name}"
+            ).format(name=written.name)
+        if self._musescore_missing:
+            return text + " · " + self.tr(
+                "rall. and jumps are text only - install MuseScore 4 to have "
+                "them play"
+            )
+        return text
 
     def export_to(self, path: Path) -> None:
         path.write_bytes(self._pdf_bytes)

@@ -621,6 +621,14 @@ Oder gescannte Seiten auf dieses Fenster ziehen.</translation>
         <translation>MusicXML (*.musicxml)</translation>
     </message>
     <message>
+        <source>Save the score</source>
+        <translation>Partitur speichern</translation>
+    </message>
+    <message>
+        <source>MuseScore (*.mscz)</source>
+        <translation>MuseScore (*.mscz)</translation>
+    </message>
+    <message>
         <source>Reading page {page} of {total} with Audiveris …</source>
         <translation>Audiveris liest Seite {page} von {total} …</translation>
     </message>
@@ -683,6 +691,14 @@ Oder gescannte Seiten auf dieses Fenster ziehen.</translation>
     <message>
         <source>Transcribed: {name}</source>
         <translation>Übertragen: {name}</translation>
+    </message>
+    <message>
+        <source>MuseScore could not convert it - saved as MusicXML: {name}</source>
+        <translation>MuseScore konnte sie nicht umwandeln – als MusicXML gespeichert: {name}</translation>
+    </message>
+    <message>
+        <source>rall. and jumps are text only - install MuseScore 4 to have them play</source>
+        <translation>rall. und Sprünge stehen nur als Text darin – mit MuseScore 4 spielen sie auch</translation>
     </message>
     <message>
         <source>Save as PDF</source>

@@ -2,6 +2,7 @@
 
 import json
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -411,3 +412,55 @@ def test_dynamics_still_wrong_after_the_last_correction_cost_only_the_dynamics(
     text, _ = reader.read(systems, "", ClaudeCode(run), tmp_path)
 
     assert "S: C5:q D5:q E5:q" in text
+
+
+ASTRAY = GOOD.replace("bar\nS: F5:h.", "bar ds-al-fine\nS: F5:h.")
+
+
+def test_jumps_still_wrong_after_the_last_correction_cost_only_the_jumps(
+    systems, tmp_path, installed
+):
+    run = replying(*[ASTRAY.replace("S: C5:q", "S: p:C5:q")] * 4)
+
+    text, _ = reader.read(systems, "", ClaudeCode(run), tmp_path)
+
+    assert "ds-al-fine" not in text
+    assert "S: p:C5:q D5:q E5:q" in text
+
+
+def test_a_score_saved_as_mscz_goes_through_musescore(systems, tmp_path, installed):
+    handed = []
+
+    def convert(musicxml, target, program):
+        handed.append(omr.read_score(musicxml).findtext(".//part-name"))
+        target.write_bytes(b"score")
+        return []
+
+    written, _ = reader.transcribe(
+        systems, tmp_path / "Evening.mscz", tmp_path / "work",
+        backend=ClaudeCode(replying(GOOD)), musescore=Path("ms.exe"),
+        convert=convert,
+    )
+
+    assert written == tmp_path / "Evening.mscz"
+    assert written.read_bytes() == b"score"
+    assert handed == ["Soprano"]
+
+
+def test_a_failed_conversion_still_saves_the_reading_as_musicxml(
+    systems, tmp_path, installed
+):
+    from scorecap.musescore import ConversionFailed
+
+    def convert(musicxml, target, program):
+        raise ConversionFailed("MuseScore ended with 1")
+
+    written, _ = reader.transcribe(
+        systems, tmp_path / "Evening.mscz", tmp_path / "work",
+        backend=ClaudeCode(replying(GOOD)), musescore=Path("ms.exe"),
+        convert=convert,
+    )
+
+    assert written == tmp_path / "Evening.musicxml"
+    assert omr.read_score(written).find(".//part") is not None
+    assert not (tmp_path / "Evening.mscz").exists()

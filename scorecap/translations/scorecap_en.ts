@@ -617,6 +617,14 @@ Or drop scanned pages onto this window.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Save the score</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MuseScore (*.mscz)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Reading page {page} of {total} with Audiveris …</source>
         <translation type="unfinished"></translation>
     </message>
@@ -678,6 +686,14 @@ Or drop scanned pages onto this window.</source>
     </message>
     <message>
         <source>Transcribed: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MuseScore could not convert it - saved as MusicXML: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>rall. and jumps are text only - install MuseScore 4 to have them play</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

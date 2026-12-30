@@ -134,3 +134,22 @@ def test_both_lines_of_a_divided_voice_get_its_dynamics():
 def test_a_hairpin_closes_in_every_line_even_where_one_rests():
     for sung in marks(DIVIDED).values():
         assert sum(1 for m in sung if m[1]) == sum(1 for m in sung if m[2]) == 1
+
+
+def test_a_divided_first_voice_writes_its_tempo_marks_once():
+    from scorecap.transcript import to_musicxml
+
+    text = """tempo: 80
+voice S: Soprano, G
+bar 4/4
+S: [rall.]C5+A4:h D5+B4:h]
+bar
+S: [a_tempo]C5+A4:w
+"""
+    written = to_musicxml(split(parse(text)))
+    per_part = [
+        len([d for d in part.iter("direction") if d.find(".//words") is not None])
+        for part in written.findall("part")
+    ]
+
+    assert per_part == [2, 0]

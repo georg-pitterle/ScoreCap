@@ -287,3 +287,55 @@ def test_the_status_line_says_how_often_claude_had_to_magnify(window):
     )
 
     assert window.zoom_text(reached) == "3 magnified pieces in 2 of 3 systems"
+
+
+def _offered(window, monkeypatch, program):
+    from scorecap import musescore, reader
+
+    monkeypatch.setattr(reader, "find_claude", lambda: "claude.exe")
+    monkeypatch.setattr(musescore, "find_musescore", lambda: program)
+    asked = []
+    monkeypatch.setattr(
+        "scorecap.app.QFileDialog.getSaveFileName",
+        lambda *args: (asked.append(args), ("", ""))[1],
+    )
+    window.export_musicxml("claude")
+    _, _, name, filters = asked[0]
+    return name, filters
+
+
+def test_without_musescore_the_claude_export_offers_musicxml(window, monkeypatch):
+    name, filters = _offered(window, monkeypatch, None)
+
+    assert name.endswith(".musicxml")
+    assert "mscz" not in filters
+
+
+def test_with_musescore_the_claude_export_offers_mscz_first(
+    window, monkeypatch, tmp_path
+):
+    name, filters = _offered(window, monkeypatch, tmp_path / "MuseScore4.exe")
+
+    assert name.endswith(".mscz")
+    assert filters.index("mscz") < filters.index("musicxml")
+
+
+def test_a_reading_musescore_could_not_convert_says_where_it_went(
+    window, tmp_path, qtbot, monkeypatch
+):
+    from scorecap import musescore
+
+    def failing(musicxml, target, program):
+        raise musescore.ConversionFailed("MuseScore ended with 1")
+
+    monkeypatch.setattr(musescore, "find_musescore", lambda: tmp_path / "ms.exe")
+    monkeypatch.setattr(musescore, "convert", failing)
+
+    window.export_musicxml_with_claude_to(
+        tmp_path / "Evening.mscz", backend=RecordedClaude(TWO_BASSES)
+    )
+    qtbot.waitUntil(lambda: not window.is_transcribing, timeout=30_000)
+
+    assert (tmp_path / "Evening.musicxml").exists()
+    assert any("Evening.musicxml" in text and "MuseScore" in text
+               for text in window.shown_status)

@@ -27,6 +27,7 @@
 | `transcript.py` | Kurznotation lesen, jeden Takt nachzählen, MusicXML schreiben |
 | `voices.py` | Akkorde einer geteilten Stimme nach Stimmführung in Einzelzeilen legen |
 | `reader.py` | Claude die Systeme lesen lassen, Fehler zur Korrektur zurückgeben |
+| `musescore.py` | MusicXML mit MuseScore in eine `.mscz` wandeln, Sprünge und Tempowechsel wirksam machen |
 | `project.py` | Projekte als `.scorecap` speichern und öffnen |
 | `updater.py` | Selbst-Update über die GitHub-Releases |
 | `app.py` | Hauptfenster, verdrahtet alles |
@@ -65,6 +66,17 @@ zweite teilt die Arbeit:
    Übe-Dateien in MuseScore. Die Zeilen eines Instruments werden ein Part:
    Zeilen mit gleichem Schlüssel teilen sich ein System, das Klavier bekommt
    so seine zwei.
+6. Ist das Ziel eine `.mscz`, wandelt `musescore.py` die MusicXML-Datei mit
+   der Kommandozeile von MuseScore 4 um und ersetzt danach in der `.mscx` nur
+   zwei Dinge: die Textlinie eines *rall.* (und verwandter Wörter) durch einen
+   `GradualTempoChange` und die Texte Segno, Coda, *To Coda*, *Fine*, *D.C.*,
+   *D.S.* durch `Marker` und `Jump`. Der Import von MuseScore macht aus beiden
+   nur Text, selbst aus seinem eigenen MusicXML-Export (Versuch vom
+   2026-12-30 mit MuseScore 4.7.8). Alles andere bleibt, wie MuseScore es
+   importiert: Das Format der `.mscx` ist nicht beschrieben, und je weniger
+   ScoreCap davon anfasst, desto weniger bricht ein Update. Marker und Jump
+   stehen direkt im `<Measure>`; in `<voice>` behält MuseScore sie, folgt
+   ihnen aber nicht.
 
 Claude läuft als `claude -p` mit dem eigenen Konto: ein Team-Plan ohne
 API-Zugang reicht. Es darf nur Bilder lesen: `--tools Read` nimmt ihm jedes

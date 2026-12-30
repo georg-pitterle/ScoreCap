@@ -170,6 +170,21 @@ wird mit ihnen lauter und leiser. Ein Zeichen, das im Chorsatz einmal für alle
 dasteht, bekommt jede Stimme, und eine geteilte Stimme behält es in jeder
 ihrer Zeilen.
 
+Ebenso kommt mit, was den Ablauf bestimmt: neue Metronomzahlen, *a tempo* und
+*Tempo I*, allmähliche Wechsel wie *rall.*, *rit.*, *accel.* und *allarg.*,
+Fermaten, Wiederholungen mit ihren Klammern, Segno, Coda, *To Coda*, *Fine*,
+*D.C.* und *D.S.*. Die Takte bleiben die des Drucks; Wiederholungen werden
+nicht ausgeschrieben. Eine Wiederholung, die nur für einige Stimmen gedruckt
+ist, kann MuseScore nicht darstellen — dort stehen die Takte einmal da.
+
+Ist [MuseScore 4](https://musescore.org) installiert, schlägt der Dialog eine
+MuseScore-Datei (`.mscz`) vor. Darin wird ein *rall.* beim Abspielen wirklich
+langsamer, und *D.S. al Coda* springt. Als MusicXML bleiben diese beiden nur
+Text in den Noten: Der Import von MuseScore macht aus ihnen keine Wirkung.
+Metronomzahlen, Fermaten und Wiederholungen spielen in beiden Formaten. Kann
+MuseScore die Datei nicht umwandeln, speichert ScoreCap die Lesung als MusicXML
+daneben und sagt es.
+
 Dafür muss [Claude Code](https://claude.com/claude-code) installiert und einmal
 angemeldet sein (`claude` im Terminal starten). Ein Claude-Abo genügt, ein
 API-Schlüssel ist nicht nötig. Eine Partitur zu lesen dauert einige Minuten;

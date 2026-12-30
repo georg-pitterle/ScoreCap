@@ -405,3 +405,285 @@ def test_the_softest_and_loudest_marks_of_a_choir_score_are_read():
 
     assert score.bars[0].music[0][0].dynamic == "ppp"
     assert score.bars[1].music[1][0].dynamic == "fff"
+
+
+FLOW = """\
+tempo: 92
+voice S: Soprano, G
+voice T: Tenor, G8
+
+bar 4/4
+S: C5:q D5:q [rall.]E5:h
+T: C4:q D4:q E4:h
+
+bar
+S: F5:h G5:h^]
+T: F4:h r:h^
+
+bar
+S: [=56_Scorrendo]f:F5:q E5:q [a_tempo]D5:h
+T: R^
+"""
+
+
+def _soprano(text):
+    return [event for bar in parse(text).bars for event in bar.music[0]]
+
+
+def test_a_fermata_holds_on_the_note_it_stands_over():
+    score = parse(FLOW)
+
+    assert score.bars[1].music[0][1].fermata
+    assert score.bars[1].music[1][1].fermata
+    assert score.bars[2].music[1][0].fermata
+    assert not score.bars[1].music[0][0].fermata
+
+
+def test_a_new_metronome_mark_mid_piece_is_read_with_its_word():
+    note = _soprano(FLOW)[5]
+
+    assert (note.tempo, note.dynamic) == ("=56 Scorrendo", "f")
+    assert transcript.tempo_kind(note.tempo) == ("set", 56)
+
+
+def test_a_rallentando_closes_where_its_dashes_end():
+    soprano = _soprano(FLOW)
+
+    assert soprano[2].tempo == "rall."
+    assert soprano[4].slows_until
+    assert transcript.tempo_kind("molto rall.") == ("gradual", None)
+    assert transcript.tempo_kind("a tempo") == ("back", None)
+    assert transcript.tempo_kind("Tempo I") == ("first", None)
+
+
+def test_a_tempo_mark_in_a_lower_voice_goes_back_for_correction():
+    with pytest.raises(TranscriptError) as caught:
+        parse(FLOW.replace("T: R^", "T: [a_tempo]R"))
+
+    assert "bar 3, Tenor" in str(caught.value)
+
+
+def test_a_gradual_change_that_ends_without_beginning_goes_back_for_correction():
+    with pytest.raises(TranscriptError) as caught:
+        parse(FLOW.replace("[rall.]E5:h", "E5:h"))
+
+    assert "bar 2, Soprano" in str(caught.value)
+
+
+def test_an_unknown_tempo_word_is_named_with_its_bar():
+    with pytest.raises(TranscriptError) as caught:
+        parse(FLOW.replace("[a_tempo]", "[presto]"))
+
+    assert "bar 3, Soprano" in str(caught.value)
+    assert "presto" in str(caught.value)
+
+
+ROUND = """\
+voice S: Soprano, G
+
+bar 2/4 |: segno
+S: C5:h
+
+bar 1. :|
+S: D5:h
+
+bar 2. to-coda
+S: E5:h
+
+bar ds-al-coda
+S: F5:h
+
+bar coda
+S: G5:h
+"""
+
+
+def test_a_repeat_with_two_endings_is_read_bar_by_bar():
+    bars = parse(ROUND).bars
+
+    assert [b.opens_repeat for b in bars] == [True, False, False, False, False]
+    assert [b.closes_repeat for b in bars] == [False, True, False, False, False]
+    assert [b.ending for b in bars] == ["", "1", "2", "", ""]
+    assert [b.signs for b in bars] == [
+        ("segno",), (), ("to-coda",), ("ds-al-coda",), ("coda",)
+    ]
+    assert bars[0].time == (2, 4)
+
+
+def test_an_end_repeat_without_a_start_repeats_from_the_beginning():
+    parse(ROUND.replace("bar 2/4 |: segno", "bar 2/4 segno"))
+
+
+def test_a_first_ending_without_its_repeat_goes_back_for_correction():
+    with pytest.raises(TranscriptError) as caught:
+        parse(ROUND.replace("bar 1. :|", "bar 1."))
+
+    assert "bar 2" in str(caught.value)
+
+
+def test_a_second_ending_without_a_first_goes_back_for_correction():
+    with pytest.raises(TranscriptError) as caught:
+        parse(ROUND.replace("bar 1. :|", "bar :|"))
+
+    assert "bar 3" in str(caught.value)
+
+
+def test_a_dal_segno_without_a_segno_goes_back_for_correction():
+    with pytest.raises(TranscriptError) as caught:
+        parse(ROUND.replace("|: segno", "|:"))
+
+    assert "bar 4" in str(caught.value)
+    assert "segno" in str(caught.value)
+
+
+def test_al_coda_without_to_coda_or_coda_goes_back_for_correction():
+    with pytest.raises(TranscriptError):
+        parse(ROUND.replace("2. to-coda", "2."))
+    with pytest.raises(TranscriptError):
+        parse(ROUND.replace("bar coda", "bar"))
+
+
+def test_al_fine_without_fine_goes_back_for_correction():
+    with pytest.raises(TranscriptError) as caught:
+        parse(ROUND.replace("ds-al-coda", "ds-al-fine"))
+
+    assert "fine" in str(caught.value)
+
+
+def test_an_unknown_word_on_a_bar_line_is_named_with_its_bar():
+    with pytest.raises(TranscriptError) as caught:
+        parse(ROUND.replace("bar coda", "bar codetta"))
+
+    assert "bar 5" in str(caught.value)
+    assert "codetta" in str(caught.value)
+
+
+@pytest.fixture(scope="module")
+def flowing():
+    return to_musicxml(parse(FLOW))
+
+
+@pytest.fixture(scope="module")
+def round_trip():
+    return to_musicxml(parse(ROUND))
+
+
+def _tempi(part):
+    return [
+        int(sound.get("tempo"))
+        for direction in directions(part)
+        for sound in direction.findall("sound")
+        if sound.get("tempo")
+    ]
+
+
+def test_a_repeat_with_two_endings_arrives_as_one_in_the_file(round_trip):
+    measures = round_trip.find("part").findall("measure")
+    repeats = [
+        (m.get("number"), r.get("direction"))
+        for m in measures for r in m.iter("repeat")
+    ]
+    endings = [
+        (m.get("number"), e.get("number"), e.get("type"))
+        for m in measures for e in m.iter("ending")
+    ]
+
+    assert repeats == [("1", "forward"), ("2", "backward")]
+    assert endings == [
+        ("2", "1", "start"), ("2", "1", "stop"),
+        ("3", "2", "start"), ("3", "2", "discontinue"),
+    ]
+
+
+def test_a_tempo_after_a_rallentando_plays_the_tempo_from_before():
+    text = FLOW.replace("S: C5:q D5:q [rall.]E5:h", "S: [=60]C5:q D5:q [rall.]E5:h")
+
+    assert _tempi(to_musicxml(parse(text)).find("part")) == [92, 60, 56, 60]
+
+
+def test_a_tempo_returns_to_the_tempo_before_the_last_gradual_change(flowing):
+    assert _tempi(flowing.find("part")) == [92, 56, 92]
+
+
+def test_a_tempo_without_a_known_tempo_shows_its_words_only():
+    part = to_musicxml(parse(FLOW.replace("tempo: 92\n", ""))).find("part")
+    words = [w.text for d in directions(part) for w in d.iter("words")]
+
+    assert "a tempo" in words
+    assert _tempi(part) == [56]
+
+
+def test_tempo_i_returns_to_the_opening_tempo():
+    text = FLOW.replace("[a_tempo]", "[Tempo_I]")
+
+    assert _tempi(to_musicxml(parse(text)).find("part")) == [92, 56, 92]
+
+
+def test_a_rallentando_is_written_with_dashes_to_where_it_ends(flowing):
+    soprano = flowing.find("part")
+    dashes = [
+        (m.get("number"), d.get("type"))
+        for m in soprano.findall("measure") for d in m.iter("dashes")
+    ]
+    words = [w.text for d in directions(soprano) for w in d.iter("words")]
+
+    assert dashes == [("1", "start"), ("2", "stop")]
+    assert "rall." in words
+
+
+def test_a_fermata_is_written_in_every_voice_that_was_read_with_it(flowing):
+    held = [
+        [m.get("number") for m in part.findall("measure") if m.find(".//fermata")
+         is not None]
+        for part in flowing.findall("part")
+    ]
+
+    assert held == [["2"], ["2", "3"]]
+
+
+def test_tempo_marks_stand_only_over_the_first_part(flowing):
+    assert _tempi(flowing.findall("part")[1]) == []
+
+
+def test_a_dal_segno_al_coda_is_written_with_what_a_player_needs_to_jump(
+    round_trip,
+):
+    sounds = {
+        key: value
+        for sound in round_trip.find("part").iter("sound")
+        for key, value in sound.attrib.items()
+    }
+    words = [w.text for w in round_trip.find("part").iter("words")]
+
+    assert sounds == {
+        "segno": "segno", "tocoda": "coda", "dalsegno": "segno", "coda": "coda"
+    }
+    assert {"To Coda", "D.S. al Coda"} <= set(words)
+    assert round_trip.find("part").find(".//segno") is not None
+
+
+def test_a_rallentando_left_open_ends_with_the_next_bar_not_bars_later():
+    """Claude rarely closes one; slowing for ten bars to the next mark is worse."""
+    text = FLOW.replace("G5:h^]", "G5:h^").replace(
+        "bar\nS: [=56", "bar\nS: A5:w\nT: R\n\nbar\nS: [=56"
+    )
+    soprano = to_musicxml(parse(text)).find("part")
+    dashes = [
+        (m.get("number"), d.get("type"))
+        for m in soprano.findall("measure") for d in m.iter("dashes")
+    ]
+
+    assert dashes == [("1", "start"), ("2", "stop")]
+
+
+def test_a_rallentando_closed_bars_later_runs_to_where_it_was_closed():
+    text = FLOW.replace("G5:h^]", "G5:h^").replace(
+        "bar\nS: [=56", "bar\nS: A5:w]\nT: R\n\nbar\nS: [=56"
+    )
+    soprano = to_musicxml(parse(text)).find("part")
+    dashes = [
+        (m.get("number"), d.get("type"))
+        for m in soprano.findall("measure") for d in m.iter("dashes")
+    ]
+
+    assert dashes == [("1", "start"), ("3", "stop")]
