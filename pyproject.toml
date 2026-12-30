@@ -8,16 +8,21 @@ requires-python = ">=3.11"
 dependencies = [
     # Essentials only: the app uses QtCore, QtGui and QtWidgets. The addons
     # (WebEngine, 3D, Multimedia, Charts) would only bloat the bundle.
-    "PySide6-Essentials",
+    "PySide6-Essentials>=6.12.1",
     # 2.0 loads an ONNX layout model on import: its data files are missing from
     # the bundle, which then dies at start, and the app never analyses layout.
-    "PyMuPDF>=1.24,<2",
-    "Pillow",
-    "velopack",
+    "PyMuPDF>=1.28.2,<2",
+    "Pillow>=13",
+    "velopack>=1.2.161",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-qt", "pytest-xdist", "pyinstaller"]
+dev = [
+    "pytest>=9.2",
+    "pytest-qt>=4.5",
+    "pytest-xdist>=3.9",
+    "pyinstaller>=6.22.3",
+]
 
 [project.scripts]
 scorecap = "scorecap.cli:main"
